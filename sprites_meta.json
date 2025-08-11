@@ -1,0 +1,46 @@
+{
+  "loki": {
+    "w": 256,
+    "h": 256,
+    "anims": {
+      "idle": {
+        "y": 0,
+        "frames": 8
+      },
+      "run": {
+        "y": 1,
+        "frames": 12
+      },
+      "sprint": {
+        "y": 2,
+        "frames": 8
+      },
+      "pounce": {
+        "y": 3,
+        "frames": 6
+      }
+    }
+  },
+  "merlin": {
+    "w": 256,
+    "h": 256,
+    "anims": {
+      "idle": {
+        "y": 0,
+        "frames": 8
+      },
+      "run": {
+        "y": 1,
+        "frames": 12
+      },
+      "sprint": {
+        "y": 2,
+        "frames": 8
+      },
+      "pounce": {
+        "y": 3,
+        "frames": 6
+      }
+    }
+  }
+}

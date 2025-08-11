@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1221">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-startup-image" href="splash-1290x2796.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="splash-1179x2556.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="splash-2048x2732.png" media="(min-device-width: 1024px) and (orientation: portrait)">
+<title>Loki Mäusejagd+ v7</title>
+<style>
+:root{
+  --bg:#0f1221; --panel:#151833; --line:#23284a; --accent:#ffd166; --txt:#ecf1ff;
+  --good:#06d6a0; --bad:#ef476f; --shadow:rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+html,body{height:100%;background:#0b0e1a;color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;margin:0;overscroll-behavior:none}
+#stage{position:fixed; inset:0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);}
+canvas{position:absolute; inset:0; width:100vw; height:100dvh; background:#0b0e1a}
+.topbar{position:fixed; left:0; right:0; top:0; padding: max(8px, env(safe-area-inset-top)) 12px 8px 12px; display:flex; gap:8px; pointer-events:none}
+.row{display:flex; gap:8px; align-items:center}
+.card{background: color-mix(in oklab, var(--panel), transparent 5%); border:1px solid var(--line);
+  border-radius:12px; padding:6px 8px; box-shadow:0 10px 30px var(--shadow); pointer-events:auto}
+.pill{ background: linear-gradient(180deg, #262b4a, #151833); color:var(--txt); border:1px solid var(--line); border-radius:999px;
+  padding:8px 12px; font-weight:700; letter-spacing:.2px; box-shadow:0 6px 18px var(--shadow), inset 0 1px 0 rgba(255,255,255,.06) }
+.pill[data-kind=good]{color:var(--good)}
+.meter{position:relative; height:10px; border:1px solid var(--line); background:#0e1226; border-radius:999px; overflow:hidden; flex:1}
+.meter>i{display:block; height:100%; width:100%; background:linear-gradient(90deg, var(--accent), #ff8c42); transition:width .2s ease}
+/* Controls */
+.joy{position:fixed; left:16px; bottom: calc(18px + env(safe-area-inset-bottom)); width:110px; height:110px; border-radius:50%; background:#11162acc; border:1px solid var(--line); touch-action:none; pointer-events:auto}
+.stick{position:absolute; left:50%; top:50%; width:52px; height:52px; transform:translate(-50%,-50%); border-radius:50%; background:#1c2144; border:2px solid var(--line);
+  box-shadow:0 8px 16px var(--shadow), inset 0 1px 0 rgba(255,255,255,.05)}
+.skillbar{position:fixed; right:16px; bottom: calc(18px + env(safe-area-inset-bottom)); display:flex; gap:10px; flex-direction:column; pointer-events:auto}
+.skillbtn{width:68px; height:68px; border-radius:12px; border:1px solid var(--line); background:#14172aee; color:#fff; font-weight:800; display:none; position:relative}
+.skillbtn[data-cd]::after{content:attr(data-cd); position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:#0009; border-radius:12px}
+/* Mini-map */
+.minimap{position:fixed; right:16px; top: calc(16px + env(safe-area-inset-top)); width:120px; height:80px; border:1px solid var(--line); border-radius:8px; background:#0e1226aa; box-shadow:0 6px 18px var(--shadow)}
+/* Menus */
+.screen{position:fixed; inset:0; display:none; align-items:center; justify-content:center; padding:24px}
+.screen.active{display:flex}
+.menu{max-width:920px; width:100%; background: #121534; border:1px solid var(--line); border-radius:18px; padding:24px; box-shadow: 0 30px 80px var(--shadow)}
+.menu h1{margin:0 0 6px; font-size: clamp(24px, 4.5vw, 42px)}
+.menu .btn{display:block; width:100%; text-align:left; padding:14px 16px; margin:10px 0; font-weight:800; border-radius:12px; border:1px solid var(--line); background:#0f1330; cursor:pointer}
+.section{margin-top:14px; padding:12px; background:#0d1130; border:1px solid var(--line); border-radius:12px}
+.tcards{display:grid; grid-template-columns: repeat(auto-fit, minmax(220px,1fr)); gap:10px}
+.tcard{background:#0e1130; border:1px solid var(--line); border-radius:12px; padding:12px}
+.titleart{width:100%; height:220px; border-radius:12px; background:#0e1130; border:1px solid var(--line); margin-bottom:10px; position:relative; overflow:hidden}
+.titleart canvas{position:absolute; inset:0; width:100%; height:100%}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="1200" height="800"></canvas>
+
+  <!-- HUD -->
+  <div class="topbar" id="hud" style="display:none">
+    <div class="row card" style="gap:8px; align-items:center;">
+      <strong>🐱 Loki – Mäusejagd+ <small style="opacity:.6">v7</small></strong>
+      <span class="pill">Fänge: <b id="score">0</b></span>
+      <span class="pill">Level: <b id="lvl">1</b></span>
+      <span class="pill">XP: <b id="xp">0</b>/<b id="xpn">100</b></span>
+      <span class="pill" data-kind="good">Best: <b id="best">0</b></span>
+      <div class="row" style="margin-left:auto; gap:8px">
+        <button class="pill" id="btnPause">Pause</button>
+        <button class="pill" id="btnRestart">Neu</button>
+        <button class="pill" id="btnMenu">Menü</button>
+        <button class="pill" id="btnMute">🔊</button>
+      </div>
+    </div>
+    <div class="row card">
+      <div class="meter"><i id="timeFill"></i></div>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="joy" id="joy"><div class="stick" id="stick"></div></div>
+  <div class="skillbar" id="skillbar">
+    <button class="skillbtn" id="btnPounce">Pounce</button>
+    <button class="skillbtn" id="btnSprint">Sprint</button>
+    <button class="skillbtn" id="btnSense">Sense</button>
+  </div>
+
+  <!-- Mini-map -->
+  <canvas id="minimap" class="minimap" width="120" height="80" aria-hidden="true"></canvas>
+
+  <!-- Level Up -->
+  <div class="screen" id="levelModal">
+    <div class="menu">
+      <h1>Level Aufstieg!</h1>
+      <p>Wähle eine Fertigkeit für Loki:</p>
+      <div class="section" id="choiceGrid"></div>
+      <button class="btn" id="skipLevel">Nichts wählen</button>
+    </div>
+  </div>
+
+  <!-- Pause / Tutorial -->
+  <div class="screen" id="pauseMenu">
+    <div class="menu">
+      <h1>Pausiert</h1>
+      <div class="tcards">
+        <div class="tcard"><b>Ziel</b><div>Erreiche die XP-Marke, um in die nächste Location zu wechseln. Goldene Mäuse geben mehr XP.</div></div>
+        <div class="tcard"><b>Steuerung</b><div>Daumen-Joystick links. Skills erscheinen erst, wenn du sie freischaltest.</div></div>
+        <div class="tcard"><b>Merlin</b><div>Ab Level 3 taucht Merlin auf und klaut Mäuse; ab Level 6 wird er aggressiv.</div></div>
+        <div class="tcard"><b>Boss</b><div>Alle 3 Level kann ein Boss auftauchen. Viel XP, aber härter.</div></div>
+      </div>
+      <div class="row" style="justify-content:flex-end; margin-top:10px">
+        <button class="btn" id="btnResume">Fortsetzen</button>
+        <button class="btn" id="btnBackToMenu">Zum Hauptmenü</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Start Menu -->
+  <div class="screen active" id="startMenu">
+    <div class="menu">
+      <div class="titleart"><canvas id="titleCanvas"></canvas></div>
+      <h1>🐱 Loki – Mäusejagd+</h1>
+      <button class="btn" id="newGame">Neues Spiel</button>
+      <button class="btn" id="loadGame">Spiel laden</button>
+      <button class="btn" id="settingsBtn">Einstellungen</button>
+      <button class="btn" id="creditsBtn">Credits</button>
+      <button class="btn" id="exitBtn">Ende</button>
+
+      <div class="section" id="settings" style="display:none; margin-top:12px">
+        <h3>Einstellungen</h3>
+        <label style="display:flex; justify-content:space-between; padding:8px 0"><span>Sound & Musik</span><input type="checkbox" id="sfxToggle" checked></label>
+        <label style="display:flex; justify-content:space-between; padding:8px 0"><span>Joystick-Größe</span><input type="range" min="80" max="140" value="110" id="joySize"></label>
+        <label style="display:flex; justify-content:space-between; padding:8px 0"><span>Grafik (Partikel)</span>
+          <select id="gfx"><option value="high" selected>Hoch</option><option value="medium">Mittel</option><option value="low">Niedrig</option></select>
+        </label>
+      </div>
+
+      <div class="section" id="credits" style="display:none; margin-top:12px">
+        <h3>Credits</h3>
+        <p>Figuren/Code/SFX/Musik: nur für dich 💛 – inspiriert von Loki & Merlin.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // SW v7 register & clean old
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => { if (!r.active || !r.scriptURL.endsWith('sw-v7.js')) r.unregister(); }));
+    navigator.serviceWorker.register('./sw-v7.js');
+  }
+
+  // Canvas sizing
+  const cvs = document.getElementById('game');
+  const ctx = cvs.getContext('2d', { alpha:false });
+  let DPR = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+  function resize(){
+    const cssW = window.innerWidth, cssH = window.innerHeight;
+    cvs.style.width = cssW+'px'; cvs.style.height = cssH+'px';
+    cvs.width = Math.round(cssW * DPR); cvs.height = Math.round(cssH * DPR);
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+  }
+  resize(); window.addEventListener('resize', resize);
+
+  // Title art (Loki realistic-ish + Merlin blue)
+  (function drawTitle(){
+    const tc = document.getElementById('titleCanvas');
+    const tctx = tc.getContext('2d');
+    function tResize(){ tc.width = tc.clientWidth * DPR; tc.height = tc.clientHeight * DPR; tctx.setTransform(DPR,0,0,DPR,0,0); paint(); }
+    function cat(x,y,gray=true){ tctx.save(); tctx.translate(x,y);
+      // body gradient
+      const g = tctx.createLinearGradient(0,-30,0,60); g.addColorStop(0, gray?'#d0d2db':'#6ea0d0'); g.addColorStop(1, gray?'#b9bbc7':'#467fb8'); tctx.fillStyle=g; tctx.strokeStyle='#2c2f40'; tctx.lineWidth=2;
+      roundRect(-48,-24,96,48,22); tctx.fill(); tctx.stroke();
+      tctx.beginPath(); tctx.arc(34,-6,28,0,Math.PI*2); tctx.fill(); tctx.stroke();
+      // ears
+      ear(6,-24,20, gray? '#e7b3c6':'#a7c8e9'); ear(52,-24,20, gray? '#e7b3c6':'#a7c8e9');
+      // eyes
+      eye(26,-4, gray? '#caa809':'#88ff88'); eye(42,-2, gray? '#caa809':'#88ff88');
+      // collar for Merlin
+      if (!gray){ tctx.fillStyle='#2ecc71'; roundRect(-12,18,48,10,4); tctx.fill(); }
+      tctx.restore();
+      function ear(x,y,s,inner){ tctx.beginPath(); tctx.moveTo(x,y); tctx.lineTo(x+s*0.5,y+s*0.6); tctx.lineTo(x-s*0.2,y+s*0.7); tctx.closePath(); tctx.fillStyle=gray?'#c8c9d3':'#6ea0d0'; tctx.fill(); tctx.stroke(); tctx.beginPath(); tctx.moveTo(x+4,y+4); tctx.lineTo(x+s*0.4,y+s*0.5); tctx.lineTo(x-2,y+s*0.55); tctx.closePath(); tctx.fillStyle=inner; tctx.fill(); }
+      function eye(x,y,iris){ tctx.beginPath(); tctx.arc(x,y,5,0,Math.PI*2); tctx.fillStyle='#111'; tctx.fill(); tctx.beginPath(); tctx.arc(x-1.8,y-1.8,1.6,0,Math.PI*2); tctx.fillStyle='#fff'; tctx.fill(); tctx.beginPath(); tctx.arc(x,y,3.2,0,Math.PI*2); tctx.strokeStyle=iris; tctx.stroke(); }
+      function roundRect(x,y,w,h,r){ tctx.beginPath(); tctx.moveTo(x+r,y); tctx.arcTo(x+w,y,x+w,y+h,r); tctx.arcTo(x+w,y+h,x,y+h,r); tctx.arcTo(x,y+h,x,y,r); tctx.arcTo(x,y,x+w,y,r); tctx.closePath(); }
+    }
+    function paint(){
+      const w = tc.clientWidth, h = tc.clientHeight;
+      // background gradient
+      const g = tctx.createLinearGradient(0,0,w,h); g.addColorStop(0,'#0f1221'); g.addColorStop(1,'#1c2142'); tctx.fillStyle=g; tctx.fillRect(0,0,w,h);
+      cat(w*0.42, h*0.60, true);  // Loki
+      cat(w*0.62, h*0.58, false); // Merlin blue
+    }
+    window.addEventListener('resize', tResize); tResize();
+  })();
+
+  // UI refs
+  const hud = document.getElementById('hud');
+  const startMenu = document.getElementById('startMenu');
+  const pauseMenu = document.getElementById('pauseMenu');
+  const minimap = document.getElementById('minimap');
+  const mctx = minimap.getContext('2d');
+  const ui = {
+    score: document.getElementById('score'),
+    lvl: document.getElementById('lvl'),
+    xp: document.getElementById('xp'),
+    xpn: document.getElementById('xpn'),
+    best: document.getElementById('best'),
+    timeFill: document.getElementById('timeFill'),
+    btnPause: document.getElementById('btnPause'),
+    btnRestart: document.getElementById('btnRestart'),
+    btnMenu: document.getElementById('btnMenu'),
+    btnMute: document.getElementById('btnMute'),
+    levelModal: document.getElementById('levelModal'),
+    choiceGrid: document.getElementById('choiceGrid'),
+    skipLevel: document.getElementById('skipLevel'),
+    btnPounce: document.getElementById('btnPounce'),
+    btnSprint: document.getElementById('btnSprint'),
+    btnSense: document.getElementById('btnSense'),
+    joy: document.getElementById('joy'), stick: document.getElementById('stick'),
+    // menu
+    newGame: document.getElementById('newGame'), loadGameBtn: document.getElementById('loadGame'),
+    settingsBtn: document.getElementById('settingsBtn'), creditsBtn: document.getElementById('creditsBtn'),
+    exitBtn: document.getElementById('exitBtn'),
+    sfxToggle: document.getElementById('sfxToggle'), joySize: document.getElementById('joySize'), gfx: document.getElementById('gfx'),
+    btnResume: document.getElementById('btnResume'), btnBackToMenu: document.getElementById('btnBackToMenu'),
+  };
+
+  // Settings persist
+  const cfg = JSON.parse(localStorage.getItem('loki_cfg_v7')||'{}');
+  ui.sfxToggle.checked = cfg.sfx ?? true;
+  ui.joySize.value = cfg.joySize ?? 110;
+  ui.gfx.value = cfg.gfx ?? 'high';
+  function applySettings(){
+    ui.joy.style.width = ui.joySize.value + 'px';
+    ui.joy.style.height = ui.joySize.value + 'px';
+    localStorage.setItem('loki_cfg_v7', JSON.stringify({ sfx: ui.sfxToggle.checked, joySize:+ui.joySize.value, gfx:ui.gfx.value }));
+  }
+  ['change','input'].forEach(ev=> ui.joySize.addEventListener(ev, applySettings));
+  ui.sfxToggle.addEventListener('change', applySettings); ui.gfx.addEventListener('change', applySettings); applySettings();
+
+  // Audio
+  let AC, ac, master, musicGain;
+  function initAudio(){
+    AC = AC || window.AudioContext || window.webkitAudioContext;
+    if (!AC) return; ac = ac || new AC();
+    master = master || ac.createGain(); master.gain.value = 0.8; master.connect(ac.destination);
+    musicGain = musicGain || ac.createGain(); musicGain.gain.value = 0.22; musicGain.connect(master);
+  }
+  function sfx(freq=880,dur=0.07,type='triangle',vol=0.06){ if (!ui.sfxToggle.checked) return; initAudio(); const o=ac.createOscillator(); const g=ac.createGain(); o.type=type; o.frequency.value=freq; g.gain.value=vol; o.connect(g); g.connect(master); o.start(); o.stop(ac.currentTime+dur); }
+  function musicLoop(biomeIndex){
+    if (!ui.sfxToggle.checked) return;
+    initAudio();
+    const tempo = 128 + biomeIndex*6; const beat = 60/tempo; const when = ac.currentTime + 0.05; const bars = 4; const loopLen = bars*4*beat;
+    // hihat + kick
+    for (let b=0;b<bars*4;b++){
+      const t = when + b*beat;
+      const n = ac.createBufferSource(); const buf = ac.createBuffer(1, ac.sampleRate*0.05, ac.sampleRate);
+      const data = buf.getChannelData(0); for (let i=0;i<data.length;i++){ data[i] = (Math.random()*2-1) * Math.exp(-i/(data.length*0.6)); }
+      n.buffer = buf; const hg = ac.createGain(); hg.gain.value = 0.08; n.connect(hg); hg.connect(musicGain); n.start(t);
+      if (b%4===0 || b%4===2){ const o = ac.createOscillator(); const g = ac.createGain(); o.type='sine'; o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(40, t+0.15); g.gain.setValueAtTime(0.4, t); g.gain.exponentialRampToValueAtTime(0.001, t+0.16); o.connect(g); g.connect(musicGain); o.start(t); o.stop(t+0.17); }
+    }
+    const baseFreq = [220, 246.94, 196, 233.08, 207.65][biomeIndex % 5];
+    const bass = ac.createOscillator(); bass.type='triangle'; const bg = ac.createGain(); bg.gain.value = 0.12; bass.connect(bg); bg.connect(musicGain); bass.frequency.value = baseFreq/4; bass.start(when); bass.stop(when+loopLen);
+    const chord = ac.createOscillator(); chord.type='square'; const cg = ac.createGain(); cg.gain.value = 0.03; chord.connect(cg); cg.connect(musicGain);
+    chord.frequency.setValueAtTime(baseFreq, when); chord.frequency.setValueAtTime(baseFreq*1.12, when+2*beat); chord.frequency.setValueAtTime(baseFreq*1.26, when+4*beat); chord.frequency.setValueAtTime(baseFreq*1.41, when+6*beat);
+    chord.start(when); chord.stop(when+loopLen);
+    setTimeout(()=>musicLoop(biomeIndex), loopLen*1000 - 40);
+  }
+
+  // Biomes
+  const BIOMES = [
+    {name:'Küche', grid:'#2a335f', tint:'#ffd166'},
+    {name:'Garten', grid:'#234f36', tint:'#81e979'},
+    {name:'Keller', grid:'#3a2b56', tint:'#e9a1ff'},
+    {name:'Dachboden', grid:'#5a4631', tint:'#ffd9a0'},
+    {name:'Nachtstraße', grid:'#1c2436', tint:'#8bd3ff'},
+  ];
+  let biomeIndex = 0;
+
+  // Game State
+  const S = {
+    running:false, paused:false,
+    time: 9999, elapsed: 0, // Endless; Levelwechsel via XP-Ziel
+    score: 0, best: Number(localStorage.getItem('loki_best2')||0),
+    lvl: 1, xp: 0, xpn: 100, // XP-Ziel pro Level
+    skills:{}, bossAlive:false, boss:null,
+    actives:{ pounce:{cd:4,t:0, unlocked:false}, sprint:{cd:6,t:0, unlocked:false}, sense:{cd:12,t:0, unlocked:false} },
+    merlin:null, merlinAggressive:false
+  };
+  document.getElementById('best').textContent = S.best;
+
+  // Entities
+  function W(){ return cvs.width / DPR } function H(){ return cvs.height / DPR }
+  function Loki(){ return { x:W()/2, y:H()/2, r:20, vx:0, vy:0, sprint:0, sense:0, friction:0.90, baseAcc:1600, baseMax:420 }; }
+  function Merlin(){ return { x:W()*0.8, y:H()*0.6, r:20, vx:0, vy:0, speed: 360, t:0 }; }
+  function Mouse(){ return { x:Math.random()*(W()-80)+40, y:Math.random()*(H()-80)+40, r:12, vx:(Math.random()*2-1)*120, vy:(Math.random()*2-1)*120, jitter:0.9, golden:Math.random()<0.08, t:Math.random()*Math.PI*2 }; }
+  let loki = Loki(); const mice=[]; const parts=[];
+
+  function spawnMice(n){ for(let i=0;i<n;i++) mice.push(Mouse()); }
+  function spawnMerlin(){ S.merlin = Merlin(); }
+
+  // Skills
+  const SKILLS = {
+    'Hechtsprung': {kind:'active', max:1, target:'pounce'},
+    'Hechtsprung+': {kind:'active', max:2, target:'pounce+'},
+    'Sprint': {kind:'active', max:1, target:'sprint'},
+    'Sprint+': {kind:'active', max:2, target:'sprint+'},
+    'Spürsinn': {kind:'active', max:1, target:'sense'},
+    'Spürsinn+': {kind:'active', max:2, target:'sense+'},
+    'Flitzer': {kind:'passive', max:3},
+    'Scharfe Schnurrhaare': {kind:'passive', max:3},
+    'Schleicher': {kind:'passive', max:2},
+    'Ausdauer': {kind:'passive', max:1},
+    'Jagdfokus': {kind:'passive', max:2},
+  };
+  function rank(n){ return S.skills[n]||0; }
+  function gainXP(amount){ amount = Math.round(amount * (1 + 0.2*(S.skills['Jagdfokus']||0))); S.xp += amount; if (S.xp >= S.xpn){ levelUpBiome(); } ui.xp.textContent=S.xp; }
+
+  function levelUpBiome(){
+    // move to next biome, reset XP goal (increase)
+    S.lvl++; S.xp = 0; S.xpn = Math.floor(S.xpn * 1.2);
+    biomeIndex = (biomeIndex + 1) % BIOMES.length;
+    sfx(980,0.12,'sine',0.08);
+    // more mice density
+    for (let i=0;i<4;i++) mice.push(Mouse());
+    // Merlin phases
+    if (S.lvl === 3 && !S.merlin) spawnMerlin();
+    if (S.lvl >= 6) S.merlinAggressive = true;
+    // redraw HUD
+    document.getElementById('lvl').textContent = S.lvl;
+    document.getElementById('xpn').textContent = S.xpn;
+    // music refresh
+    musicLoop(biomeIndex);
+  }
+
+  // Menus
+  ui.newGame.onclick = () => { newGame(); hud.style.display=''; startMenu.classList.remove('active'); start(); musicLoop(biomeIndex); };
+  ui.loadGameBtn.onclick = () => { const d = JSON.parse(localStorage.getItem('loki_save_v7')||'null'); if (d){ Object.assign(S, d.S); loki = d.loki; hud.style.display=''; startMenu.classList.remove('active'); start(); musicLoop(biomeIndex); } else alert('Kein Spielstand gefunden.'); };
+  ui.settingsBtn.onclick = () => document.getElementById('settings').style.display = 'block';
+  ui.creditsBtn.onclick = () => document.getElementById('credits').style.display = 'block';
+  ui.exitBtn.onclick = () => { if (confirm('App schließen?')) window.location.href='about:blank'; };
+  ui.btnMenu.onclick = () => { pause(); document.getElementById('pauseMenu').classList.add('active'); };
+  ui.btnResume.onclick = () => { document.getElementById('pauseMenu').classList.remove('active'); resume(); };
+  ui.btnBackToMenu.onclick = () => { document.getElementById('pauseMenu').classList.remove('active'); startMenu.classList.add('active'); hud.style.display='none'; S.running=false; };
+
+  function newGame(){ S.running=false; S.paused=false; S.elapsed=0; S.score=0; S.lvl=1; S.xp=0; S.xpn=100; S.skills={}; S.actives.pounce.unlocked=false; S.actives.sprint.unlocked=false; S.actives.sense.unlocked=false; loki=Loki(); mice.length=0; parts.length=0; spawnMice(12); updateActiveButtons(); ui.score.textContent='0'; ui.lvl.textContent='1'; ui.xp.textContent='0'; ui.xpn.textContent=String(S.xpn); ui.timeFill.style.width='100%'; biomeIndex=0; S.merlin=null; S.merlinAggressive=false; }
+
+  // Level Up choices
+  function showLevelUp(){
+    ui.choiceGrid.innerHTML='';
+    const pool = Object.keys(SKILLS).filter(n => (S.skills[n]||0) < SKILLS[n].max);
+    pool.sort(()=>Math.random()-0.5);
+    for (const name of pool.slice(0,3)){
+      const b=document.createElement('button'); b.className='btn'; b.textContent = name + ' – ' + desc(name);
+      b.onclick = ()=>{ S.skills[name]=(S.skills[name]||0)+1; if (name==='Hechtsprung') S.actives.pounce.unlocked=true; if (name==='Sprint') S.actives.sprint.unlocked=true; if (name==='Spürsinn') S.actives.sense.unlocked=true; ui.levelModal.classList.remove('active'); updateActiveButtons(); resume(); };
+      ui.choiceGrid.appendChild(b);
+    }
+    ui.levelModal.classList.add('active'); pause();
+  }
+  function desc(n){ switch(n){ case 'Flitzer':return '+12% Speed'; case 'Scharfe Schnurrhaare':return '+10% Radius'; case 'Schleicher':return '+10% Abbremsen'; case 'Ausdauer':return '+10s Zeit'; case 'Jagdfokus':return '+20% XP'; case 'Hechtsprung':return 'Dash freischalten'; case 'Hechtsprung+':return 'Dash ↑, CD ↓'; case 'Sprint':return 'Sprint freischalten'; case 'Sprint+':return 'Dauer ↑, CD ↓'; case 'Spürsinn':return 'SlowMo freischalten'; case 'Spürsinn+':return 'SlowMo ↑, CD ↓'; } return ''; }
+  ui.skipLevel.onclick = ()=>{ ui.levelModal.classList.remove('active'); resume(); };
+
+  function updateActiveButtons(){
+    ui.btnPounce.style.display = S.actives.pounce.unlocked ? 'block' : 'none';
+    ui.btnSprint.style.display = S.actives.sprint.unlocked ? 'block' : 'none';
+    ui.btnSense .style.display = S.actives.sense .unlocked ? 'block' : 'none';
+  }
+
+  // Controls (deadzone + tuned friction/accel)
+  const keys = new Set();
+  window.addEventListener('keydown', e=>{ const k=e.key.toLowerCase(); keys.add(k); if (k==='p') (S.paused?resume():pause()); if (k==='r') newGame(); if (k===' ') doPounce(); if (k==='shift') doSprint(); });
+  window.addEventListener('keyup', e=> keys.delete(e.key.toLowerCase()));
+  let jActive=false, jdx=0, jdy=0;
+  ui.joy.addEventListener('pointerdown', e=>{ jActive=true; ui.joy.setPointerCapture(e.pointerId); moveStick(e); });
+  ui.joy.addEventListener('pointermove', e=>{ if(jActive) moveStick(e); });
+  ui.joy.addEventListener('pointerup', ()=>{ jActive=false; setStick(0,0); jdx=jdy=0; });
+  function moveStick(e){ const rect=ui.joy.getBoundingClientRect(); const t=e.touches? e.touches[0]:e; const dx=t.clientX-(rect.left+rect.width/2); const dy=t.clientY-(rect.top+rect.height/2); const len=Math.hypot(dx,dy)||1, max=(+ui.joySize.value)/2 - 16; const nx=dx/len*Math.min(len,max), ny=dy/len*Math.min(len,max); setStick(nx,ny); const dz=0.16; const rx=(nx/max), ry=(ny/max); jdx = Math.abs(rx)<dz ? 0 : rx; jdy = Math.abs(ry)<dz ? 0 : ry; }
+  function setStick(nx,ny){ ui.stick.style.transform = `translate(calc(-50% + ${nx}px), calc(-50% + ${ny}px))`; }
+
+  // Abilities
+  function onCD(k){ return S.actives[k].t>0; }
+  function tickCD(dt){
+    ['pounce','sprint','sense'].forEach(k=>{
+      if (S.actives[k].t>0) S.actives[k].t = Math.max(0, S.actives[k].t - dt);
+      const btn = k==='pounce'?ui.btnPounce: k==='sprint'?ui.btnSprint: ui.btnSense;
+      if (btn.style.display==='block') { if (S.actives[k].t>0) btn.setAttribute('data-cd', Math.ceil(S.actives[k].t)); else btn.removeAttribute('data-cd'); }
+    });
+  }
+  function doPounce(){ if (!S.actives.pounce.unlocked || onCD('pounce')) return; const range = 150 * (1 + 0.3*(S.skills['Hechtsprung+']||0)); const cd = Math.max(1, 4 - (S.skills['Hechtsprung+']||0)); const ang = Math.atan2(loki.vy||0.01, loki.vx||1); loki.x = Math.max(16, Math.min(W()-16, loki.x + Math.cos(ang)*range)); loki.y = Math.max(16, Math.min(H()-16, loki.y + Math.sin(ang)*range)); S.actives.pounce.t = cd; burst(loki.x,loki.y,'#9b5de5'); sfx(760,0.06,'square',0.05); catchNearby(1.0); }
+  function doSprint(){ if (!S.actives.sprint.unlocked || onCD('sprint')) return; loki.sprint = 1.2 + 0.6*(S.skills['Sprint+']||0); S.actives.sprint.t = Math.max(2, 6 - (S.skills['Sprint+']||0)); burst(loki.x,loki.y,'#06d6a0'); sfx(520,0.05,'sawtooth',0.04); }
+  function doSense(){ if (!S.actives.sense.unlocked || onCD('sense')) return; loki.sense = 2.0 + 0.8*(S.skills['Spürsinn+']||0); S.actives.sense.t = Math.max(4, 12 - 2*(S.skills['Spürsinn+']||0)); burst(loki.x,loki.y,'#ffd166'); sfx(980,0.07,'sine',0.04); }
+  document.getElementById('btnPounce').onclick = ()=> doPounce();
+  document.getElementById('btnSprint').onclick = ()=> doSprint();
+  document.getElementById('btnSense').onclick  = ()=> doSense();
+
+  // FX
+  function burst(x,y,c){ if (ui.gfx.value==='low') return; const n = ui.gfx.value==='high'?14:8; for(let i=0;i<n;i++) parts.push({x,y,vx:(Math.random()*2-1)*160,vy:(Math.random()*2-1)*160,t:0.6+Math.random()*0.5,c}); }
+  function drawParts(dt){ for (let i=parts.length-1;i>=0;i--){ const p=parts[i]; p.t-=dt; if(p.t<=0){ parts.splice(i,1); continue; } p.x+=p.vx*dt; p.y+=p.vy*dt; ctx.globalAlpha=Math.max(0,p.t); ctx.fillStyle=p.c; ctx.beginPath(); ctx.arc(p.x,p.y,2+Math.random()*2,0,Math.PI*2); ctx.fill(); ctx.globalAlpha=1; } }
+
+  // Draw helpers
+  function drawBackground(){
+    const w=W(), h=H(); const gridColor = BIOMES[biomeIndex].grid;
+    ctx.save(); ctx.globalAlpha=0.5; ctx.strokeStyle=gridColor; ctx.lineWidth=1; const grid=52; for(let x=0;x<w;x+=grid){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke(); } for(let y=0;y<h;y+=grid){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); } ctx.restore();
+    const g=ctx.createRadialGradient(w/2,h/2,Math.min(w,h)*0.2, w/2,h/2,Math.max(w,h)*0.7); g.addColorStop(0,'rgba(255,255,255,0.02)'); g.addColorStop(1,'rgba(0,0,0,0.35)'); ctx.fillStyle=g; ctx.fillRect(0,0,w,h);
+    // biome label
+    ctx.fillStyle=BIOMES[biomeIndex].tint; ctx.globalAlpha=0.12; ctx.font='bold 120px system-ui'; ctx.textAlign='center'; ctx.fillText(BIOMES[biomeIndex].name, w/2, h*0.25); ctx.globalAlpha=1;
+  }
+  function drawLoki(){ const c=loki, r=c.r; ctx.save(); ctx.translate(c.x,c.y); const angle=Math.atan2(c.vy,c.vx); ctx.rotate(angle); if (c.sprint>0){ ctx.globalAlpha=0.25; for(let i=1;i<=4;i++){ ctx.save(); ctx.translate(-i*10, -i*2); baseCat(true); ctx.restore(); } ctx.globalAlpha=1; } baseCat(true); ctx.restore();
+    function baseCat(realistic){
+      // attempt realistic-ish fur by gradient bands
+      const fur = ctx.createLinearGradient(0,-r,0,r); fur.addColorStop(0,'#dbdde6'); fur.addColorStop(1,'#b9bbc7');
+      ctx.fillStyle=fur; ctx.strokeStyle='#2c2f40'; ctx.lineWidth=2; roundRect(-r*1.2,-r*0.9,r*2.4,r*1.8,r*0.9); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(r*0.6,0,r*0.95,0,Math.PI*2); ctx.fillStyle='#d3d4de'; ctx.fill(); ctx.stroke();
+      // ears
+      ear(-r*0.1,-r*0.9,r*0.8); ear(r*1.1,-r*0.9,r*0.8);
+      // eyes (golden iris ring)
+      eye(r*0.3,-r*0.2,'#caa809'); eye(r*0.9,-r*0.2,'#caa809');
+      // nose
+      ctx.beginPath(); ctx.arc(r*0.6,r*0.2,3,0,Math.PI*2); ctx.fillStyle='#34374a'; ctx.fill();
+    }
+    function roundRect(x,y,w,h,rad){ ctx.beginPath(); ctx.moveTo(x+rad,y); ctx.arcTo(x+w,y,x+w,y+h,rad); ctx.arcTo(x+w,y+h,x,y+h,rad); ctx.arcTo(x,y+h,x,y,rad); ctx.arcTo(x,y,x+w,y,rad); ctx.closePath(); }
+    function ear(x,y,s){ ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+s*0.5,y+s*0.5); ctx.lineTo(x-s*0.2,y+s*0.6); ctx.closePath(); ctx.fillStyle='#b9bac7'; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x+ s*0.06,y+s*0.06); ctx.lineTo(x+s*0.45,y+s*0.52); ctx.lineTo(x-s*0.08,y+s*0.56); ctx.closePath(); ctx.fillStyle='#e7b3c6'; ctx.fill(); }
+    function eye(x,y,iris){ ctx.beginPath(); ctx.arc(x,y,4.2,0,Math.PI*2); ctx.fillStyle='#10131f'; ctx.fill(); ctx.beginPath(); ctx.arc(x-1.4,y-1.6,1.4,0,Math.PI*2); ctx.fillStyle='white'; ctx.fill(); ctx.beginPath(); ctx.arc(x,y,3.3,0,Math.PI*2); ctx.strokeStyle=iris; ctx.lineWidth=1.2; ctx.stroke(); }
+  }
+  function drawMouse(m, dt){ m.t += dt; const {x,y,r}=m; ctx.save(); ctx.translate(x,y);
+    // tail wag
+    const wag = Math.sin(m.t*8) * 0.5;
+    ctx.strokeStyle = m.golden ? '#ffbf69' : '#c58b6a'; ctx.lineWidth=3;
+    ctx.beginPath(); ctx.moveTo(-r-6, r*0.6); ctx.quadraticCurveTo(-r*1.6, r*0.2 + wag*6, -r*2.2, r*1.1 + wag*10); ctx.stroke();
+    // tiny feet steps
+    ctx.fillStyle = '#3a3f5a'; const step = Math.sin(m.t*10);
+    ctx.beginPath(); ctx.ellipse(-r*0.4, r*0.9, 3, 2, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(r*0.2, r*0.95+step*1.2, 3, 2, 0, 0, Math.PI*2); ctx.fill();
+    // body
+    ctx.fillStyle = m.golden ? '#ffe28a' : '#9aa1b1'; ctx.strokeStyle='#2c2f40'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.ellipse(0,0,r*1.3,r*0.9,0,0,Math.PI*2); ctx.fill(); ctx.stroke();
+    // head
+    ctx.beginPath(); ctx.arc(r*1.1, -r*0.2 + Math.sin(m.t*6)*0.6, r*0.7, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+    // ear twitch
+    ctx.save(); ctx.translate(r*1.4, -r*0.9); ctx.rotate(Math.sin(m.t*6)*0.06); ctx.beginPath(); ctx.arc(0,0,r*0.35,0,Math.PI*2); ctx.fillStyle='#e7b3c6'; ctx.fill(); ctx.stroke(); ctx.restore();
+    // eye
+    ctx.beginPath(); ctx.arc(r*1.3,-r*0.35,2,0,Math.PI*2); ctx.fillStyle='#111'; ctx.fill();
+    ctx.restore(); }
+  function drawBoss(b){ const {x,y,r}=b; ctx.save(); ctx.translate(x,y); ctx.fillStyle='#e9b6c6'; ctx.strokeStyle='#2c2f40'; ctx.lineWidth=3; ctx.beginPath(); ctx.ellipse(0,0,r*1.3,r*0.95,0,0,Math.PI*2); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(r*1.1,-r*0.2,r*0.8,0,Math.PI*2); ctx.fill(); ctx.stroke(); ctx.fillStyle='#ffd166'; ctx.beginPath(); ctx.moveTo(-6,-r-4); ctx.lineTo(0,-r-14); ctx.lineTo(6,-r-4); ctx.closePath(); ctx.fill(); const w=80,h=8; ctx.fillStyle='#0008'; ctx.fillRect(-w/2,-r-26,w,h); ctx.fillStyle='#06d6a0'; ctx.fillRect(-w/2,-r-26,w*(b.hp/b.maxHp),h); ctx.restore(); }
+  function drawMerlin(m){ const r=20; ctx.save(); ctx.translate(m.x,m.y); const ang=Math.atan2(m.vy||0.01,m.vx||1); ctx.rotate(ang);
+    const fur = ctx.createLinearGradient(0,-r,0,r); fur.addColorStop(0,'#6ea0d0'); fur.addColorStop(1,'#467fb8'); ctx.fillStyle=fur; ctx.strokeStyle='#2c2f40'; ctx.lineWidth=2;
+    roundRect(-r*1.2,-r*0.9,r*2.4,r*1.8,r*0.9); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(r*0.6,0,r*0.95,0,Math.PI*2); ctx.fillStyle='#6ea0d0'; ctx.fill(); ctx.stroke();
+    ear(-r*0.1,-r*0.9,r*0.8); ear(r*1.1,-r*0.9,r*0.8);
+    eye(r*0.3,-r*0.2,'#88ff88'); eye(r*0.9,-r*0.2,'#88ff88');
+    // green collar
+    ctx.fillStyle='#2ecc71'; roundRect(-r*0.8,r*0.6,r*2.0,8,4); ctx.fill();
+    ctx.restore();
+    function roundRect(x,y,w,h,rad){ ctx.beginPath(); ctx.moveTo(x+rad,y); ctx.arcTo(x+w,y,x+w,y+h,rad); ctx.arcTo(x+w,y+h,x,y+h,rad); ctx.arcTo(x,y+h,x,y,rad); ctx.arcTo(x,y,x+w,y,rad); ctx.closePath(); }
+    function ear(x,y,s){ ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+s*0.5,y+s*0.5); ctx.lineTo(x-s*0.2,y+s*0.6); ctx.closePath(); ctx.fillStyle='#6ea0d0'; ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x+ s*0.06,y+s*0.06); ctx.lineTo(x+s*0.45,y+s*0.52); ctx.lineTo(x-s*0.08,y+s*0.56); ctx.closePath(); ctx.fillStyle='#a7c8e9'; ctx.fill(); }
+    function eye(x,y,iris){ ctx.beginPath(); ctx.arc(x,y,4.2,0,Math.PI*2); ctx.fillStyle='#10131f'; ctx.fill(); ctx.beginPath(); ctx.arc(x-1.4,y-1.6,1.4,0,Math.PI*2); ctx.fillStyle='white'; ctx.fill(); ctx.beginPath(); ctx.arc(x,y,3.3,0,Math.PI*2); ctx.strokeStyle=iris; ctx.lineWidth=1.2; ctx.stroke(); }
+  }
+
+  // Update & physics
+  function clamp(v,a,b){ return Math.max(a,Math.min(b,v)); }
+  function catchNearby(radiusMul){
+    for (let i=mice.length-1;i>=0;i--){
+      const m=mice[i]; const dx=m.x-loki.x, dy=m.y-loki.y; const dist=Math.hypot(dx,dy); const r=m.r + loki.r*0.9*radiusMul;
+      if (dist<r){ mice.splice(i,1); const golden=m.golden; S.score += golden?2:1; ui.score.textContent=S.score; gainXP(golden?25:10); burst(m.x,m.y, golden?'#ffbf69':'#06d6a0'); sfx(golden?960:820,0.06,'triangle',0.05); }
+    }
+  }
+  function merlinSteal(){
+    if (!S.merlin) return;
+    // find nearest mouse
+    let nearest=-1, nd=1e9; for (let i=0;i<mice.length;i++){ const m=mice[i]; const d=Math.hypot(m.x-S.merlin.x, m.y-S.merlin.y); if (d<nd){ nd=d; nearest=i; } }
+    if (nearest>=0){
+      const m=mice[nearest]; const dx=m.x-S.merlin.x, dy=m.y-S.merlin.y; const d=Math.hypot(dx,dy)||1;
+      const speed = (S.merlinAggressive? 520:360) + S.lvl*6;
+      S.merlin.vx += (dx/d)*speed*0.016; S.merlin.vy += (dy/d)*speed*0.016;
+      const lim = S.merlinAggressive? 520:360; const s=Math.hypot(S.merlin.vx,S.merlin.vy); if (s>lim){ S.merlin.vx = S.merlin.vx/s*lim; S.merlin.vy=S.merlin.vy/s*lim; }
+      S.merlin.x += S.merlin.vx*0.016; S.merlin.y += S.merlin.vy*0.016;
+      // steal check
+      if (d < m.r + 10){ mice.splice(nearest,1); burst(m.x,m.y,'#89cff0'); sfx(300,0.05,'square',0.05); }
+    }
+    // keep inside
+    S.merlin.x = clamp(S.merlin.x, 16, W()-16); S.merlin.y = clamp(S.merlin.y, 16, H()-16);
+  }
+
+  function update(dt){
+    // input
+    let ax=0, ay=0; if (keys.has('w')||keys.has('arrowup')) ay-=1; if (keys.has('s')||keys.has('arrowdown')) ay+=1; if (keys.has('a')||keys.has('arrowleft')) ax-=1; if (keys.has('d')||keys.has('arrowright')) ax+=1;
+    if (jActive){ ax+=jdx; ay+=jdy; }
+    const len=Math.hypot(ax,ay)||1; ax/=len; ay/=len;
+    const speedMul = 1 + 0.12*Math.min(3, (S.skills['Flitzer']||0));
+    const radiusMul = 1 + 0.10*Math.min(3, (S.skills['Scharfe Schnurrhaare']||0));
+    const frictionMul = 1 + 0.10*Math.min(2, (S.skills['Schleicher']||0));
+    const acc = 1600 * speedMul * (loki.sprint>0?1.25:1);
+    const maxV = 420  * speedMul * (loki.sprint>0?1.20:1);
+    if (ax||ay){ loki.vx += ax*acc*dt; loki.vy += ay*acc*dt; } else { loki.vx *= (0.90 * frictionMul); loki.vy *= (0.90 * frictionMul); }
+    const sp=Math.hypot(loki.vx,loki.vy); if (sp>maxV){ loki.vx=loki.vx/sp*maxV; loki.vy=loki.vy/sp*maxV; }
+    loki.x += loki.vx*dt; loki.y += loki.vy*dt; loki.x = clamp(loki.x,16,W()-16); loki.y = clamp(loki.y,16,H()-16);
+    if (loki.sprint>0) loki.sprint -= dt; if (loki.sense>0) loki.sense -= dt;
+
+    // mice move
+    const mSpeed = 1 + Math.min(0.8, S.lvl*0.06);
+    for (const m of mice){
+      m.vx += (Math.random()*2-1)*18*m.jitter; m.vy += (Math.random()*2-1)*18*m.jitter;
+      const dx=m.x-loki.x, dy=m.y-loki.y, d=Math.hypot(dx,dy)||1;
+      if (d<200){ m.vx += (dx/d)*90*dt*mSpeed; m.vy += (dy/d)*90*dt*mSpeed; }
+      const lim=180*mSpeed; const s=Math.hypot(m.vx,m.vy); if (s>lim){ m.vx=m.vx/s*lim; m.vy=m.vy/s*lim; }
+      m.x += m.vx*dt; m.y += m.vy*dt;
+      if (m.x<18||m.x>W()-18) m.vx*=-1; if (m.y<18||m.y>H()-18) m.vy*=-1;
+    }
+
+    // boss placeholder (optional: same as v6 if you want)
+    // ...
+
+    // Merlin steal
+    if (S.merlin) merlinSteal();
+
+    // collisions & XP
+    catchNearby(radiusMul);
+
+    // maintain population
+    const target = Math.min(12 + S.lvl*2, 28); if (mice.length<target) spawnMice(target-mice.length);
+
+    // progress
+    S.elapsed += dt * (loki.sense>0 ? 0.5 : 1);
+  }
+
+  // Mini-map draw
+  function drawMinimap(){
+    const w=minimap.width, h=minimap.height;
+    mctx.clearRect(0,0,w,h); mctx.fillStyle='#0b0e1a'; mctx.fillRect(0,0,w,h);
+    const sx = w / W(), sy = h / H();
+    // mice
+    mctx.fillStyle='#cbd1ea'; for (const m of mice){ mctx.fillRect(m.x*sx, m.y*sy, 2, 2); }
+    // golden mice
+    mctx.fillStyle='#ffd166'; for (const m of mice){ if (m.golden) mctx.fillRect(m.x*sx, m.y*sy, 3, 3); }
+    // merlin
+    if (S.merlin){ mctx.fillStyle='#6ea0d0'; mctx.fillRect(S.merlin.x*sx-2, S.merlin.y*sy-2, 4, 4); }
+    // loki
+    mctx.fillStyle='#06d6a0'; mctx.fillRect(loki.x*sx-2, loki.y*sy-2, 4, 4);
+  }
+
+  // Loop
+  let last = performance.now();
+  function loop(t){ if (!S.running || S.paused){ last=t; requestAnimationFrame(loop); return; } let dt=(t-last)/1000; last=t; dt=Math.min(0.033,dt);
+    ctx.clearRect(0,0,W(),H()); drawBackground(); drawParts(dt);
+    if (loki.sense>0){ ctx.save(); ctx.globalAlpha=0.12; for(const m of mice){ if(!m.golden) continue; ctx.beginPath(); ctx.arc(m.x,m.y,34,0,Math.PI*2); ctx.fillStyle='#ffd166'; ctx.fill(); } ctx.restore(); }
+    for (const m of mice) drawMouse(m, dt); drawLoki(); if (S.merlin) drawMerlin(S.merlin);
+    update(dt); drawMinimap();
+    // Level Up offer every time XP crosses threshold
+    ui.xpn.textContent = S.xpn; if (S.xp >= S.xpn) levelUpBiome();
+    ui.xp.textContent = S.xp; ui.score.textContent = S.score;
+    requestAnimationFrame(loop);
+  }
+
+  // Round control
+  function start(){ if (S.running) return; S.running=true; S.paused=false; last=performance.now(); requestAnimationFrame(loop); }
+  function pause(){ S.paused=true; }
+  function resume(){ S.paused=false; last=performance.now(); }
+  function endRound(){ S.running=false; if (S.score>S.best){ S.best=S.score; localStorage.setItem('loki_best2', String(S.best)); ui.best.textContent=S.best; } localStorage.setItem('loki_save_v7', JSON.stringify({S, loki})); startMenu.classList.add('active'); hud.style.display='none'; }
+
+  // Buttons
+  ui.btnPause.onclick = () => { S.paused ? resume() : (pause(), document.getElementById('pauseMenu').classList.add('active')); };
+  ui.btnRestart.onclick = () => { newGame(); };
+  ui.btnMute.onclick = () => { ui.sfxToggle.checked = !ui.sfxToggle.checked; applySettings(); ui.btnMute.textContent = ui.sfxToggle.checked ? '🔊' : '🔇'; };
+
+  // Boot
+  function boot(){ document.getElementById('best').textContent = S.best; document.getElementById('lvl').textContent=S.lvl; document.getElementById('xpn').textContent=S.xpn; }
+  boot();
+})();
+</script>
+</body>
+</html>
